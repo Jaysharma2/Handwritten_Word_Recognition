@@ -1,2 +1,15 @@
+# modified docTR fork (not part of this repository, see docs/DOCTR_FORK.md)
 doctr/
 devanagari/
+
+# local datasets / generated outputs
+data/
+
+# Python caches and environments
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.venv/
+venv/

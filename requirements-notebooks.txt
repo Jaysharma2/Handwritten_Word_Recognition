@@ -1,0 +1,9 @@
+# Only needed to re-run the original notebooks in notebooks/ and experiments/ (kept unchanged as a record).
+# fastwer is a C++ extension: it needs a C++ compiler to install, and it measures CER over UTF-8 BYTES
+# (see docs/UNICODE.md); src/metrics.py reproduces its numbers in pure Python (legacy column).
+pandas>=1.5
+tqdm>=4.60
+matplotlib>=3.5
+jupyter
+pybind11
+fastwer

@@ -1,3 +1,6 @@
-pandas
-pybind11
-fastwer
+# Runtime dependencies of the scripts in src/ (tested with Python 3.14; CI: 3.10 and 3.12).
+# docTR / PyTorch are NOT listed: training and inference need the modified docTR fork, see docs/DOCTR_FORK.md.
+numpy>=1.24,<3
+opencv-python-headless>=4.5,<6
+Pillow>=9.5,<14
+regex>=2022.1
