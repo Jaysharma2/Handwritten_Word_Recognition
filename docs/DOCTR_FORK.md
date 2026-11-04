@@ -18,7 +18,7 @@ the files that *are* committed, and marks with `TODO(you):` what only the owner 
 
 What the committed checkpoints show (read with `python src/inspect_checkpoint.py models/*.pt`, which
 does **not** unpickle anything): each file is a PyTorch zip archive (format `version` 3) holding a plain `state_dict`
-of 96 tensors saved from `cuda:1`. Load it with `map_location="cpu"`.
+(the archive has 96 entries: `data.pkl`, `version` and 94 tensor storages) saved from `cuda:1`. Load it with `map_location="cpu"`.
 
 ## 2. What `src/test.py` and `src/get_results.py` expect from the fork
 
