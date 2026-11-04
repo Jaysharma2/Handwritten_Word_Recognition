@@ -1,0 +1,15 @@
+# Tool configuration only: this repository is a collection of scripts under src/, not an installable package.
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+src = ["src", "tests"]
+# Original exploratory notebooks / prototype are kept unchanged as a historical record (see README).
+extend-exclude = ["notebooks", "experiments"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
