@@ -109,7 +109,7 @@ unknown) and its per-sample `results/<lang>_results.csv` output.
 Commands marked ✅ were run while preparing this README. ⚠️ means not runnable here (needs the fork, data or a GPU).
 
 ```bash
-pytest -q && ruff check .                                     # ✅ 86 tests, no data/GPU needed
+pytest -q && ruff check .                                     # ✅ 87 tests, no data/GPU needed
 python src/metrics.py results/*_val_results.csv [--normalize NFC]  # ✅ the results table above
 python src/get_results.py --skip-run --results-csv results/telugu_val_results.csv   # ✅ score an existing CSV
 python src/inspect_checkpoint.py models/*.pt                  # ✅ classes per checkpoint (nothing is unpickled)

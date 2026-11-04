@@ -202,3 +202,29 @@ def test_get_results_skip_run_scores_existing_csv(capsys):
 def test_subprocess_uses_current_interpreter():
     assert build_command(data_dir=Path("/d"), language="tamil", model=Path("/m.pt"))[0] == sys.executable
     assert doctr_runner.IMAGE_EXTENSIONS[0] == ".jpg"
+
+
+def test_config_paths_come_from_environment(tmp_path):
+    """No machine-specific defaults: everything is inside the repo or overridden by HWR_* variables."""
+    import os
+    import subprocess
+
+    code = "import config; print(config.model_path('tamil')); print(config.DOCTR_TRAIN_SCRIPT); print(config.LANGUAGE)"
+    env = {
+        **os.environ,
+        "PYTHONPATH": str(SRC),
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "HWR_MODELS_PATH": str(tmp_path / "m"),
+        "HWR_DOCTR_ROOT": str(tmp_path / "fork"),
+        "HWR_LANGUAGE": "devanagari",
+    }
+    out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True)
+    lines = out.stdout.splitlines()
+    assert lines[0] == str(tmp_path / "m" / "crnn_vgg16_bn_tamil.pt")
+    assert lines[1] == str(tmp_path / "fork" / "references" / "recognition" / "train_pytorch.py")
+    assert lines[2] == "devanagari"
+    bad = subprocess.run(
+        [sys.executable, "-c", "import config"], env={**env, "HWR_LANGUAGE": "klingon"}, capture_output=True
+    )
+    assert bad.returncode != 0 and b"HWR_LANGUAGE" in bad.stderr
+    assert '"/data/' not in (SRC / "config.py").read_text(encoding="utf-8")  # no absolute string literal paths
