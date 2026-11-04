@@ -1,150 +1,167 @@
+# Handwritten Word Recognition for Indian Languages using CRNN (docTR)
 
-# Handwritten Word Recognition for Indian Languages using CRNN
+Word-level handwriting recognition for **three Indic scripts: Devanagari (Hindi), Tamil and Telugu**. Each
+script has its own CRNN (`crnn_vgg16_bn`: a VGG16-BN feature extractor, a 2-layer BiLSTM and a CTC output layer),
+trained with a modified copy of [docTR](https://github.com/mindee/doctr).
 
-Optical Character Recognition (OCR) technology has revolutionized the way we process and analyze written text. However, existing OCR algorithms have primarily been developed for English and other Western languages, leaving many non-Latin scripts, such as Indic languages, underrepresented. The goal is to develop an OCR algorithm specifically tailored for Indic languages. The algorithm will be designed to recognize and accurately process complex scripts, ligatures, and diacritical marks in Indic languages, and will be optimized for a variety of Indic languages and dialects. By doing so, this project seeks to enhance OCR technology for Indic languages.
+The work was done for the [ICDAR 2023 Competition on Indic Handwriting Text Recognition (IHTR 2023)](https://ilocr.iiit.ac.in/ihtr/index.html),
+and the [dataset](https://ilocr.iiit.ac.in/ihtr/dataset.html) comes from that competition. The competition covered
+**10** Indic languages. This repository contains models and results for **3** of them.
 
-> This project was a part of [ICDAR 2023 Competition on Indic Handwriting Text Recognition( IHTR 2023 )](https://ilocr.iiit.ac.in/ihtr/index.html). Consequently, the [dataset](https://ilocr.iiit.ac.in/ihtr/dataset.html) used for this project was sourced from the competition.
+> **Code layout (read this first).** The notebooks in `notebooks/` and `experiments/` are the **original,
+> unmodified** exploratory notebooks. They are kept with their saved outputs as a historical record and have known bugs
+> (listed in [Limitations](#limitations)). The maintained, tested code is in **`src/`**:
+>
+> | Original notebook / script | Maintained module (CLI) |
+> |---|---|
+> | `notebooks/01_preprocessing.ipynb`, `make_dataset` in `03_*` | `src/data_prep.py` (IHTR split → docTR `images/` + `labels.json`) |
+> | `notebooks/02_vocab_creation.ipynb` | `src/vocab.py` (+ `src/text_norm.py`: NFC normalisation, script regexes) |
+> | `skewCorrection` / `imagePre` in `notebooks/03_*` | `src/preprocess.py` (Otsu, erosion, guarded Hough deskew) |
+> | `notebooks/04_Evaluation_Results.ipynb` (`fastwer`) | `src/metrics.py`, `src/get_results.py` (code-point CER/WER, legacy byte CER) |
+> | `src/test.py` | `src/test.py` (rewritten: filename-safe mapping, clear errors), `src/doctr_runner.py` |
+> | — | `src/ctc.py` (greedy CTC decoder, optional lexicon decoding), `src/inspect_checkpoint.py` |
 
-## Table of Contents
+## What this repository is / is not
 
-- [Project Overview](#project-overview)
-- [Key Features](#key-features)
-- [Dataset](#dataset)
-- [Preprocessing](#preprocessing)
-- [Model Architecture](#model-architecture)
-- [Training](#training)
-- [Evaluation](#evaluation)
-- [Results](#results)
-- [Installation](#installation)
-- [Usage](#usage)
-- [Contributors](#contributors)
-- [License](#license)
+**It is:** six trained checkpoints (`models/`, two per script), the per-script character inventories and word lists
+(`dataset/`), per-word validation predictions (`results/`), sample predictions (`test_samples/`), the preprocessing,
+vocabulary and evaluation code, and a test suite that needs no data or GPU.
 
-## Project Overview
+**It is not:**
+- **Self-contained.** Training and inference ran through a **modified docTR fork that is not committed** (the
+  `doctr/` folder is git-ignored). The vocab strings used for training are not committed either, and they differ
+  from `dataset/*/vocab.txt` (see [docs/DOCTR_FORK.md](docs/DOCTR_FORK.md)). As a result, the checkpoints cannot be
+  decoded from this repository alone.
+- A 10-language system, a full-page OCR pipeline (inputs are cropped word images), or a pretrained-backbone model.
+  The documented training command trains from scratch; ImageNet pre-training is not verified.
 
-Indic scripts present unique challenges for OCR (Optical Character Recognition) due to their complex and diverse characters. This project aimed to develop a robust model capable of recognizing handwritten text from 10 different Indic languages, utilizing deep learning techniques and advanced image preprocessing methods.
+## Method
 
-## Key Features
+1. **Data conversion**: IHTR split files (`<image path> <label>`) are converted to docTR's
+   `images/` + `labels.json` layout (`src/data_prep.py`).
+2. **Optional image preprocessing** (`src/preprocess.py`): greyscale → Otsu binarisation → 5×5 erosion (thickens
+   strokes) → Hough-line deskew. `TODO(you):` state whether the released models were trained on raw images
+   (what `01_preprocessing` produced) or on preprocessed ones. There is no ablation in this repository.
+3. **Vocabulary** (`src/vocab.py`): characters of each script's Unicode block found in the train + validation
+   labels, with words longer than 32 code points skipped (the CRNN emits 32 frames).
+4. **Model**: docTR `crnn_vgg16_bn`, CTC loss, greedy CTC decoding. Output classes per checkpoint: 216 / 145 / 174
+   (Devanagari / Tamil / Telugu), read from the checkpoints with `python src/inspect_checkpoint.py models/*.pt`.
+5. **Training** (README command, run with the fork): `--epochs 100 --b 1024 --lr 0.01`, no `--pretrained`.
+   `TODO(you):` epochs actually run, the meaning of the `_cont` checkpoints, augmentations and input size
+   (see [docs/DOCTR_FORK.md](docs/DOCTR_FORK.md) §3).
 
-- **Preprocessing Techniques:** Image binarization, noise reduction, skew correction, and normalization.
-- **Data Augmentation:** Techniques such as cropping, rotation, and scaling were applied to a corpus of 90K handwritten text images.
-- **Model Architecture:** Combined the powerful feature extraction of VGG16 with the sequential modeling of a Bidirectional Long Short-Term Memory (BiLSTM) network.
-- **Performance Metrics:** Evaluated using Character Recognition Accuracy (CRA), Word Recognition Accuracy (WRA), Precision, and Recall.
-
-## [Dataset](https://ilocr.iiit.ac.in/ihtr/dataset.html) 
-
-The dataset consisted of 90K handwritten word images from 10 different Indian languages. It was preprocessed to enhance OCR accuracy by removing noise, correcting skew, and normalizing the text size and orientation.
-
-## Preprocessing
-
-- **Binarization:** Converted images to black and white to simplify processing.
-- **Noise Reduction:** Removed artifacts and unwanted elements to improve clarity.
-- **Skew Correction:** Straightened skewed text lines for better recognition.
-- **Normalization:** Standardized the shape and size of characters to enhance recognition accuracy.
-
-## Model Architecture
-
-The model used in this project is a CRNN_VGG16_BN, which merges:
-
-- **VGG16:** Pre-trained on ImageNet, used for feature extraction.
-- **BiLSTM:** Bidirectional Long Short-Term Memory network for sequential data processing.
-
-This combination allows the model to effectively extract spatial features and handle the sequential nature of text.
-
-## Training
-
-The model was fine-tuned on the preprocessed dataset using:
-
-- **Learning Rate:** ***0.01*** Optimized for best convergence.
-- **Batch Size:** ***1024*** Adjusted to balance performance and memory usage.
-- **Augmentation:** Techniques such as cropping, rotation, and scaling to improve generalization.
-
-## Evaluation
-
-The model's performance was evaluated using:
-
-- **Character Recognition Rate (CRR):** Measures the percentage of correctly recognized characters.
-- **Word Recognition Rate (WRR):** Measures the percentage of correctly recognized words.
+Started from docTR's reference recognition training script (`references/recognition/train_pytorch.py`,
+[mindee/doctr](https://github.com/mindee/doctr), Apache-2.0), which was modified for these vocabularies and to write
+per-sample predictions.
 
 ## Results
 
-The model achieved:
-
-- **Character Recognition Rate (CRR):** Up to 90.42% CRR  for Devanagari, Tamil & Telugu
-- **Word Recognition Rate (WRR):** Up to 51.5% for Devanagari, Tamil & Telugu.
-- Secured **6th place** in the [IHTR competition](https://ilocr.iiit.ac.in/ihtr/leaderboard.html) for ICDAR 23 conference.
-
-## Procedure
-
-1. **Download Dataset**: Acquire the dataset from the IHTR website.
-2. **Data Preprocessing**: Clean and organize the dataset to prepare it for training.
-3. **Create Vocabulary**: Develop a vocabulary set from the dataset to train the model for various languages.
-4. **Model Training**: Train the model, conducting up to 100 epochs for each language.
-5. **Evaluation and Testing**: Assess and test the trained models to generate predictions.
-
-
-## Installation and Usage
-
-This project uses [docTR: Document Text Recognition](https://github.com/mindee/doctr) to Train and test model, hence consider following steps for installation.
-```sh
-git clone https://github.com/mindee/doctr.git
-pip install -e doctr/.
-pip install -e doctr/.[torch]
-```
-To run this project locally, follow these steps:
-
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/Jaysharma2/Handwritten_Word_Recognition.git
-   cd Handwritten_Word_Recognition
-   ```
-
-2. Install the required dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-3. Download the [dataset](https://ilocr.iiit.ac.in/ihtr/dataset.html)  and place it in the `data/` directory.
-
-4. Train Command
-
-To train the model using the open-source DocTR library and a CRNN model from scratch, provide the paths to your training and validation data along with other hyperparameters:
+**1,000 validation words per script**, recomputed from the committed prediction files with:
 
 ```bash
-python doctr/references/recognition/train_pytorch.py crnn_vgg16_bn \
-  --train_path path/to/train/data/ \
-  --val_path path/to/validation/data/ \
-  --vocab tamil \
-  --epochs 100 \
-  --b 1024 \
-  --device 0 \
-  --lr 0.01
+python src/metrics.py results/devanagari_val_results.csv results/tamil_val_results.csv results/telugu_val_results.csv
 ```
 
-5. Test Command
+| Script | Exact-match WRR | CRR, Unicode code points | CRR, grapheme clusters¹ | *Legacy CRR, UTF-8 bytes (as produced by fastwer)* |
+|---|---|---|---|---|
+| Devanagari | 45.10 % | 76.72 % | 65.84 % | *86.20 %* |
+| Tamil | 66.90 % | 90.68 % | 85.49 % | *94.37 %* |
+| Telugu | 42.50 % | 84.11 % | 74.18 % | *90.56 %* |
 
-To test the trained model, use the following command:
+- CRR = 100 − CER, with CER = Σ edit distance / Σ reference length (corpus level). WRR = share of words predicted
+  exactly. Labels and predictions are not Unicode-normalised. With `--normalize NFC`, Devanagari becomes 45.30 % WRR and
+  76.80 % code-point CRR, and the other scripts are unchanged (see [docs/UNICODE.md](docs/UNICODE.md)).
+- ¹ Grapheme clusters from `regex` 2026.9.29 (Unicode 16.0). Older versions split conjuncts differently.
+- **Legacy column.** The original notebook (`notebooks/04_Evaluation_Results.ipynb`) used `fastwer`, which computes
+  edit distance over **UTF-8 bytes** (3 bytes per Indic code point). That inflates the character score. Its Telugu
+  output (cell 7: 90.5647 = 100 − 9.4353; cell 12: CER 9.4353, WER 57.5) is reproduced exactly by the legacy column
+  (`tests/test_metrics.py`). Do not quote it as a CRR.
+- **Provenance and caveats.** The Telugu CSV comes from the non-`_cont` checkpoint (it matches notebook 04 cell 12,
+  "saved pt file"). For the Devanagari and Tamil CSVs the checkpoint is not recorded: `TODO(you)`. The notebook's
+  Devanagari outputs (cells 9–10: byte CER 16.27 / 15.42, WER 48.6 / 48.5) do **not** match the committed
+  Devanagari CSV, so they come from a different run. The README previously reported "up to 51.5 % WRR". That is
+  100 − 48.5 from the Devanagari saved-checkpoint output (`notebooks/04_Evaluation_Results.ipynb` cell 10), a
+  different run from the committed CSV, so it cannot be reproduced from the files in this repository.
+- `TODO(you):` the previous README also claimed "90.42 % CRR". That number does not appear anywhere in this
+  repository. Add its source (for example, the official leaderboard and its metric definition) or drop it.
+- `TODO(you):` the previous README stated "6th place in the IHTR competition". Link the
+  [leaderboard](https://ilocr.iiit.ac.in/ihtr/leaderboard.html) entry or a screenshot (team name, track, metric)
+  before restating it.
+- If the same 1,000 words were also used to select checkpoints, these numbers are optimistic. `TODO(you):` confirm.
+
+## Installation
 
 ```bash
-python src/test.py \
-  --data path/to/test/data/ \
-  --lang telugu \
-  --model ./models/crnn_vgg16_bn_telugu.pt
+git clone https://github.com/Jaysharma2/Handwritten_Word_Recognition.git
+cd Handwritten_Word_Recognition
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements-dev.txt        # numpy, opencv-python-headless, Pillow, regex (+ pytest, ruff)
 ```
 
-*Note: A sample test data folder named `test_samples` is available for reference.*
+Requirements: Python ≥ 3.10 (tested locally on 3.14; CI runs 3.10 and 3.12). To re-run the original notebooks, also
+install `requirements-notebooks.txt` (`fastwer` needs a C++ compiler). Training and inference need the docTR fork
+(PyTorch + docTR, versions `TODO(you)`; see [docs/DOCTR_FORK.md](docs/DOCTR_FORK.md)). Stock docTR is not a drop-in
+replacement: the scripts expect the fork's vocab entries named `devanagari`, `tamil` and `telugu` (exact content
+unknown) and its per-sample `results/<lang>_results.csv` output.
 
-6.  Get Evaluation Results
+## Usage
 
-To obtain evaluation results, run:
+Commands marked ✅ were run while preparing this README. ⚠️ means not runnable here (needs the fork, data or a GPU).
 
 ```bash
-python src/get_results.py \
-  --data path/to/validation/data/ \
-  --lang telugu \
-  --model ./models/crnn_vgg16_bn_telugu.pt
+pytest -q && ruff check .                                     # ✅ 86 tests, no data/GPU needed
+python src/metrics.py results/*_val_results.csv [--normalize NFC]  # ✅ the results table above
+python src/get_results.py --skip-run --results-csv results/telugu_val_results.csv   # ✅ score an existing CSV
+python src/inspect_checkpoint.py models/*.pt                  # ✅ classes per checkpoint (nothing is unpickled)
+
+# ✅ (on sample/synthetic inputs) dataset conversion, optional preprocessing, vocabulary
+python src/data_prep.py --split path/to/train.txt --src-root path/to/split_root --out data/telugu/train [--preprocess]
+python src/vocab.py --labels path/to/train.txt path/to/val.txt --script telugu --out dataset/telugu_nfc
+
+# ⚠️ needs the docTR fork in ./doctr (or HWR_DOCTR_SCRIPT=/path/to/train_pytorch.py) and a CUDA device
+python src/test.py --data path/to/words --lang telugu --model models/crnn_vgg16_bn_telugu.pt   # words/images/*.jpg
+python src/get_results.py --data path/to/validation/telugu --lang telugu --model models/crnn_vgg16_bn_telugu.pt
+python doctr/references/recognition/train_pytorch.py crnn_vgg16_bn --train_path path/to/train/ \
+  --val_path path/to/val/ --vocab tamil --epochs 100 --b 1024 --device 0 --lr 0.01
 ```
 
-## License
+- `src/test.py` writes `<data>/labels.json` (empty labels, sorted file names), runs the fork with `--test-only`, and maps
+  predictions back **by file name** if the fork's CSV has a file-name column. Otherwise it matches rows to the
+  sorted file list after checking the row count. It then writes the predictions to `labels.json` and draws them on
+  the images in `<data>/outputs/`. It refuses to overwrite a `labels.json` that holds non-empty labels unless you
+  pass `--force`, and it stops with a clear error if the fork fails or leaves a stale CSV. `test_samples/*/labels.json`
+  hold predictions made by the original script.
+- Paths are configured in `src/config.py` and can be overridden with `HWR_DATA_ROOT`, `HWR_TRAIN_PATH`,
+  `HWR_MODELS_PATH`, `HWR_RESULTS_PATH`, `HWR_DOCTR_SCRIPT`, `HWR_DEVICE`, `HWR_LANGUAGE` and `HWR_FONT`, or with CLI flags.
 
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for more details.
+## Limitations
+
+- The checkpoints need the fork **and** the exact training vocab strings (216 / 145 / 174 classes vs 107 / 71 / 86
+  characters in `vocab.txt`). The evidence and hypotheses are in [docs/DOCTR_FORK.md](docs/DOCTR_FORK.md).
+- Labels are not NFC-normalised (241 Devanagari and 38 Tamil unique words change under NFC), and the Devanagari vocab
+  contains both the precomposed and the base + nukta forms of the same letters. The script regexes truncate labels at
+  a hyphen, although the model emits hyphens. See [docs/UNICODE.md](docs/UNICODE.md). New code normalises explicitly;
+  the committed `dataset/*` files are left as they were generated.
+- The evaluation set is small (1,000 words per script), and checkpoint selection may have used the same set.
+- Known bugs in the original notebooks, fixed in the `src/` equivalents: a duplicate `os.makedirs` in
+  `01_preprocessing` cell 3; an undefined `sets` loop variable, O(n²) list membership and hash-order-dependent
+  `vocab.txt` in `02_vocab_creation` cell 8; `labels.json` rewritten for every image in `make_dataset`; deskew that can
+  rotate a word by about 90° when vertical strokes dominate, plus a crash when no line is found; byte-level CER in `04`.
+  Some saved outputs are stale (e.g. `03_Dataset_methods` cell 19 prints mean≈0 / std≈1 although standardisation is
+  commented out).
+- `src/ctc.py:lexicon_decode` is **experimental**. It was not evaluated on real logits, and `unique_words.txt`
+  includes validation words, so it must not be scored on the validation set.
+- **Large files:** the six checkpoints (~63 MB each) are stored directly in git. `TODO(you):` move future checkpoints to
+  Git LFS or GitHub release assets (history was not rewritten).
+
+## Contributors
+
+`TODO(you):` list the team members and what each contributed.
+
+## License and credits
+
+Code: MIT (see [LICENSE](LICENSE)). Dataset: [IHTR 2023](https://ilocr.iiit.ac.in/ihtr/dataset.html) (not
+redistributed here; see the organisers' terms). Training framework: [docTR](https://github.com/mindee/doctr) by Mindee
+(Apache-2.0). `font.ttf` is *Akshar Unicode* v0.8 (© 2005 Kamban Software, "All rights reserved", according to its
+name table). It is **not** covered by the MIT license. `TODO(you):` confirm that it may be redistributed, or replace it
+with an openly licensed font such as Noto Sans Devanagari / Tamil / Telugu (SIL OFL).
