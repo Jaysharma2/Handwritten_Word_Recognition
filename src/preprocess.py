@@ -25,6 +25,7 @@ import cv2
 import numpy as np
 
 DEFAULT_MAX_SKEW = 20.0  # degrees; handwritten word crops are rarely rotated more than this
+ANGLE_TOLERANCE_DEG = 1e-3  # far below the 1-degree Hough resolution; absorbs float32 rounding
 
 
 def to_gray(img: np.ndarray) -> np.ndarray:
@@ -63,7 +64,9 @@ def skew_from_thetas(
     with the most ``votes`` (or the first ``top_k``, OpenCV returns lines sorted by votes) enter the median.
     """
     skews = np.degrees(np.asarray(thetas_rad, dtype=float).ravel()) - 90.0
-    keep = np.abs(skews) <= max_skew
+    # OpenCV returns theta as float32: 110 degrees comes back as 20.0000003 degrees of skew. Without a
+    # tolerance, lines at exactly +/-max_skew were dropped depending on the OpenCV build (CI, OpenCV 5.1).
+    keep = np.abs(skews) <= max_skew + ANGLE_TOLERANCE_DEG
     near = skews[keep]
     if near.size == 0:
         return None

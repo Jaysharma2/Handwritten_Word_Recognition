@@ -157,3 +157,11 @@ def test_split_parsing_and_cli(split, tmp_path):
     assert data_prep.rename_component("HindiSeg/train/8/train.jpg", "train", "images") == "HindiSeg/images/8/train.jpg"
     assert data_prep.main(["--split", str(split_file), "--src-root", str(src), "--out", str(tmp_path / "o")]) == 1
     assert data_prep.main(["--split", str(split_file), "--src-root", str(src), "--out", "x", "--rename-dir", "a"]) == 2
+
+
+@pytest.mark.parametrize("theta_deg, skew", [(110.0, 20.0), (70.0, -20.0)])
+def test_lines_exactly_at_max_skew_survive_float32_rounding(theta_deg, skew):
+    # Regression: OpenCV returns float32 thetas; 110 degrees became a skew of 20.0000003 and was dropped by
+    # the strict "<= max_skew" test, so CI (OpenCV 5.1) estimated -15 instead of -20 degrees.
+    thetas = np.array([np.deg2rad(theta_deg)], dtype=np.float32)
+    assert skew_from_thetas(thetas, max_skew=20.0) == pytest.approx(skew, abs=1e-4)
